@@ -5,7 +5,13 @@ readme = "README.md"
 license = {file = "LICENSE"}
 classifiers = ["License :: OSI Approved :: GNU General Public License v3 or later (GPLv3+)"]
 dynamic = ["version", "description"]
-dependencies = ["numpy", "log_soso", "PyQt5"]
+dependencies = [
+	"log_soso >= 1.0.3",
+	"numpy",
+	"PyQt5",
+	"repr_soso >= 1.0.0",
+	"soso_qt_extras >= 1.7.0",
+]
 
 [project.urls]
 Home = "https://github.com/Zen-Master-SoSo/simple_carla"
