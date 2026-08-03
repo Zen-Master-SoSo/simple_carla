@@ -117,7 +117,7 @@ def main():
 	try:
 		window = MainWindow()
 	except EngineInitFailure as e:
-		DevilBox(f'<h2>{e.args[0]}</h2><p>Possible reason:<br/>{e.args[1]}<p>' \
+		DevilBox(f'<h2>{e.args[0]}</h2><p>Possible reason:<br/>{e.args[1]}</p>' \
 			if e.args[1] else e.args[0])
 	else:
 		window.show_dialog()
