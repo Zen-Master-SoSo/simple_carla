@@ -356,10 +356,10 @@ class AbstractQtPlugin(Plugin):
 		Called after post_embed_init() and all ports ready.
 		You can check the state of this plugin using the "Plugin.is_ready" property.
 		"""
-		self.sig_ready.emit(self)
+		self.sig_ready.emit(self)	# TODO: You can use "sender()" instead
 
 	def got_removed(self):
-		self.sig_removed.emit(self)
+		self.sig_removed.emit(self)	# TODO: You can use "sender()" instead
 
 	def input_connection_change(self, connection, state):
 		if not self.removing_from_carla:
