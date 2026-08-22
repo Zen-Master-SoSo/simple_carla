@@ -168,7 +168,6 @@ from carla_backend import (
 	PLUGIN_SFZ,
 	PLUGIN_JACK,
 	PLUGIN_JSFX,
-	PLUGIN_CLAP,
 
 	# Plugin options:
 	PLUGIN_OPTION_FIXED_BUFFERS,
