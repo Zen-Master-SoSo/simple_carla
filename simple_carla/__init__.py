@@ -24,31 +24,30 @@ import os, sys, threading, time, logging, traceback
 from ctypes import byref, cast, c_char_p, c_void_p, POINTER
 from functools import wraps, cached_property
 from struct import pack
+from pathlib import Path
 from numpy import zeros as np_zeros
 from log_soso import StreamToLogger
 
 # --- discover carla paths before importing carla resources ---
-if os.path.exists('/usr/local/lib/carla'):
-	carla_binaries_path = '/usr/local/lib/carla'
-elif os.path.exists('/usr/lib/carla'):
-	carla_binaries_path = '/usr/lib/carla'
+if Path('/usr/local/lib/carla').exists():
+	carla_binaries_path = Path('/usr/local/lib/carla')
+elif Path('/usr/lib/carla').exists():
+	carla_binaries_path = Path('/usr/lib/carla')
 else:
-	raise FileNotFoundError(f"Carla binaries not found")
-if os.path.exists('/usr/local/share/carla'):
-	carla_resources_path = '/usr/local/share/carla'
-elif os.path.exists('/usr/share/carla'):
-	carla_resources_path = '/usr/share/carla'
+	raise FileNotFoundError('Carla binaries not found')
+if Path('/usr/local/share/carla').exists():
+	carla_resources_path = Path('/usr/local/share/carla')
+elif Path('/usr/share/carla').exists():
+	carla_resources_path = Path('/usr/share/carla')
 else:
-	raise FileNotFoundError(f"Carla resources not found")
-sys.path.append(carla_resources_path)			# Ugh. I know.
+	raise FileNotFoundError('Carla resources not found')
+sys.path.append(str(carla_resources_path))			# Ugh. I know.
 # -------------------------------------------------------------
 
+# pylint: disable = wrong-import-position
 from carla_utils import getPluginTypeAsString
 
 from carla_shared import (
-
-	splitter,
-
 	CARLA_KEY_PATHS_LADSPA,
 	CARLA_KEY_PATHS_DSSI,
 	CARLA_KEY_PATHS_LV2,
@@ -238,6 +237,14 @@ from carla_backend import (
 	FILE_CALLBACK_SAVE
 )
 
+try:
+	from simple_carla.plugin_dialog.db_style import CarlaPluginDialog
+except ModuleNotFoundError:
+	from simple_carla.plugin_dialog.felib_style import CarlaPluginDialog
+
+
+# pylint: enable = wrong-import-position
+
 
 __version__ = "2.9.1"
 
@@ -295,12 +302,12 @@ class _SimpleCarla(CarlaHostDLL):
 	# -------------------------------------------------------------------
 	# Singleton instantiation
 
-	def __new__(cls, client_name):
+	def __new__(cls, client_name = 'simple_carla'):
 		if cls.instance is None:
 			cls.instance = Carla.instance = super().__new__(cls)
 		return cls.instance
 
-	def __init__(self, client_name):
+	def __init__(self, client_name = 'simple_carla'):
 		"""
 		client_name is the name which appears in JACK audio connection kit.
 		"""
@@ -313,8 +320,7 @@ class _SimpleCarla(CarlaHostDLL):
 											# indexed on Carla -generated "connection_id"
 			self._plugin_by_uuid	= {}	# Plugin, indexed on "unique_name",
 											# used for identifying plugin during instantiation
-			libname = "libcarla_standalone2.so"
-			CarlaHostDLL.__init__(self, os.path.join(carla_binaries_path, libname), False)
+			CarlaHostDLL.__init__(self, carla_binaries_path / 'libcarla_standalone2.so', False)
 
 			self._run_idle_loop = False
 			self._engine_callback = EngineCallbackFunc(self.engine_callback)
@@ -324,10 +330,12 @@ class _SimpleCarla(CarlaHostDLL):
 			self._open_file_callback = None
 			self._save_file_callback = None
 
+			# pylint: disable = invalid-name
 			self.audioDriverForced = "JACK"
 			self.forceStereo = False
 			self.resetXruns = True
 			self.transportMode = ENGINE_TRANSPORT_MODE_JACK
+			self.transportExtra = None
 			self.maxParameters = 200
 			self.preferPluginBridges = False
 			self.preferUIBridges = True
@@ -338,9 +346,12 @@ class _SimpleCarla(CarlaHostDLL):
 			self.nextProcessMode = self.processMode
 			self.processModeForced = True
 			self.showLogs = False
+			# pylint: enable = invalid-name
+			self.buffer_size = None
+			self.sample_rate = None
 
-			self.set_engine_option(ENGINE_OPTION_PATH_BINARIES, 0, carla_binaries_path)
-			self.set_engine_option(ENGINE_OPTION_PATH_RESOURCES, 0, carla_resources_path)
+			self.set_engine_option(ENGINE_OPTION_PATH_BINARIES, 0, str(carla_binaries_path))
+			self.set_engine_option(ENGINE_OPTION_PATH_RESOURCES, 0, str(carla_resources_path))
 			self.set_engine_option(ENGINE_OPTION_AUDIO_DRIVER, 0, self.audioDriverForced)
 			self.set_engine_option(ENGINE_OPTION_FORCE_STEREO, self.forceStereo, "")
 			self.set_engine_option(ENGINE_OPTION_RESET_XRUNS, self.resetXruns, "")
@@ -354,6 +365,8 @@ class _SimpleCarla(CarlaHostDLL):
 			self.set_engine_option(ENGINE_OPTION_PROCESS_MODE, self.processMode, "")
 			self.set_engine_option(ENGINE_OPTION_DEBUG_CONSOLE_OUTPUT, self.showLogs, "")
 			self.set_engine_option(ENGINE_OPTION_CLIENT_NAME_PREFIX, 0, self.client_name)
+
+			self.__engine_idle_thread = None
 
 	@classmethod
 	def delete(cls):
@@ -383,7 +396,6 @@ class _SimpleCarla(CarlaHostDLL):
 		"""
 		Overrides CarlaHostDLL engine_idle() function, as this is handled internally.
 		"""
-		raise NotImplementedError()
 
 	def __engine_idle(self):
 		next_run_time = time.time()
@@ -397,9 +409,7 @@ class _SimpleCarla(CarlaHostDLL):
 
 	def engine_close(self):
 		"""
-		Close the engine.
-		This function always closes the engine even if it returns false.
-		In other words, even when something goes wrong when closing the engine it still be closed nonetheless.
+		Close the engine. This function always closes the engine even if it returns false.
 		"""
 		if self._run_idle_loop:
 			self._run_idle_loop = False
@@ -425,7 +435,8 @@ class _SimpleCarla(CarlaHostDLL):
 	@polite_function
 	def clear_engine_xruns(self):
 		"""
-		Clear the xrun count on the engine, so that the next time carla_get_runtime_engine_info() is called, it returns 0.
+		Clear the xrun count on the engine, so that the next time
+		carla_get_runtime_engine_info() is called, it returns 0.
 		"""
 
 		self.lib.carla_clear_engine_xruns(self.handle)
@@ -463,7 +474,8 @@ class _SimpleCarla(CarlaHostDLL):
 		index:		Driver index
 		name:		Device name
 		"""
-		return structToDict(self.lib.carla_get_engine_driver_device_info(index, name.encode("utf-8")).contents)
+		return structToDict(self.lib.carla_get_engine_driver_device_info(
+			index, name.encode("utf-8")).contents)
 
 	def get_runtime_engine_info(self):
 		"""
@@ -515,7 +527,8 @@ class _SimpleCarla(CarlaHostDLL):
 		@see ENGINE_DRIVER_DEVICE_VARIABLE_BUFFER_SIZE
 		@see ENGINE_DRIVER_DEVICE_VARIABLE_SAMPLE_RATE
 		"""
-		return bool(self.lib.carla_set_engine_buffer_size_and_sample_rate(self.handle, buffer_size, sample_rate))
+		return bool(self.lib.carla_set_engine_buffer_size_and_sample_rate(
+			self.handle, buffer_size, sample_rate))
 
 	def get_buffer_size(self):
 		"""
@@ -577,7 +590,8 @@ class _SimpleCarla(CarlaHostDLL):
 		port_id_b:		Input port
 		@see ENGINE_CALLBACK_PATCHBAY_CONNECTION_ADDED
 		"""
-		return bool(self.lib.carla_patchbay_connect(self.handle, external, group_id_a, port_id_a, group_id_b, port_id_b))
+		return bool(self.lib.carla_patchbay_connect(self.handle,
+			external, group_id_a, port_id_a, group_id_b, port_id_b))
 
 	@polite_function
 	def patchbay_disconnect(self, external, connection_id):
@@ -595,7 +609,8 @@ class _SimpleCarla(CarlaHostDLL):
 		When loading a project, callbacks are used to inform of the previously saved positions.
 		@see ENGINE_CALLBACK_PATCHBAY_CLIENT_POSITION_CHANGED
 		"""
-		return bool(self.lib.carla_patchbay_set_group_pos(self.handle, external, group_id, x1, y1, x2, y2))
+		return bool(self.lib.carla_patchbay_set_group_pos(
+			self.handle, external, group_id, x1, y1, x2, y2))
 
 	def patchbay_refresh(self, external):
 		"""
@@ -684,7 +699,8 @@ class _SimpleCarla(CarlaHostDLL):
 			clabel = bytes(ord(b) for b in label)
 		else:
 			clabel = label.encode("utf-8") if label else None
-		return bool(self.lib.carla_add_plugin(self.handle, btype, ptype, cfilename, cname, clabel, unique_id, cast(extra_pointer, c_void_p), options))
+		return bool(self.lib.carla_add_plugin(self.handle, btype, ptype,
+			cfilename, cname, clabel, unique_id, cast(extra_pointer, c_void_p), options))
 
 	@polite_function
 	def remove_plugin(self, plugin_id):
@@ -925,7 +941,8 @@ class _SimpleCarla(CarlaHostDLL):
 		parameter_id:	Parameter index
 		@see carla_get_parameter_count()
 		"""
-		return structToDict(self.lib.carla_get_parameter_info(self.handle, plugin_id, parameter_id).contents)
+		return structToDict(self.lib.carla_get_parameter_info(
+			self.handle, plugin_id, parameter_id).contents)
 
 	def get_parameter_ranges(self, plugin_id, parameter_id):
 		"""
@@ -934,7 +951,8 @@ class _SimpleCarla(CarlaHostDLL):
 		parameter_id:	Parameter index
 		@see carla_get_parameter_count()
 		"""
-		return structToDict(self.lib.carla_get_parameter_ranges(self.handle, plugin_id, parameter_id).contents)
+		return structToDict(self.lib.carla_get_parameter_ranges(
+			self.handle, plugin_id, parameter_id).contents)
 
 	def get_parameter_scalepoint_info(self, plugin_id, parameter_id, scale_point_id):
 		"""
@@ -944,7 +962,8 @@ class _SimpleCarla(CarlaHostDLL):
 		scale_point_id:	Parameter scale-point index
 		@see CarlaParameterInfo::scalePointCount
 		"""
-		return structToDict(self.lib.carla_get_parameter_scalepoint_info(self.handle, plugin_id, parameter_id, scale_point_id).contents)
+		return structToDict(self.lib.carla_get_parameter_scalepoint_info(
+			self.handle, plugin_id, parameter_id, scale_point_id).contents)
 
 	def get_parameter_data(self, plugin_id, parameter_id):
 		"""
@@ -953,7 +972,8 @@ class _SimpleCarla(CarlaHostDLL):
 		parameter_id:	Parameter index
 		@see carla_get_parameter_count()
 		"""
-		return structToDict(self.lib.carla_get_parameter_data(self.handle, plugin_id, parameter_id).contents)
+		return structToDict(self.lib.carla_get_parameter_data(
+			self.handle, plugin_id, parameter_id).contents)
 
 	def get_parameter_text(self, plugin_id, parameter_id):
 		"""
@@ -1030,7 +1050,8 @@ class _SimpleCarla(CarlaHostDLL):
 		custom_data_id:	Custom data index
 		@see carla_get_custom_data_count()
 		"""
-		return structToDict(self.lib.carla_get_custom_data(self.handle, plugin_id, custom_data_id).contents)
+		return structToDict(self.lib.carla_get_custom_data(
+			self.handle, plugin_id, custom_data_id).contents)
 
 	def get_custom_data_value(self, plugin_id, type_, key):
 		"""
@@ -1040,7 +1061,8 @@ class _SimpleCarla(CarlaHostDLL):
 		key:			Custom data key
 		@see carla_get_custom_data_count()
 		"""
-		return charPtrToString(self.lib.carla_get_custom_data_value(self.handle, plugin_id, type_.encode("utf-8"), key.encode("utf-8")))
+		return charPtrToString(self.lib.carla_get_custom_data_value(
+			self.handle, plugin_id, type_.encode("utf-8"), key.encode("utf-8")))
 
 	def set_custom_data(self, plugin_id, type_, key, value):
 		"""
@@ -1051,7 +1073,8 @@ class _SimpleCarla(CarlaHostDLL):
 		value:			New value
 		@see CustomDataTypes and CustomDataKeys
 		"""
-		self.lib.carla_set_custom_data(self.handle, plugin_id, type_.encode("utf-8"), key.encode("utf-8"), value.encode("utf-8"))
+		self.lib.carla_set_custom_data(self.handle,
+			plugin_id, type_.encode("utf-8"), key.encode("utf-8"), value.encode("utf-8"))
 
 	def get_chunk_data(self, plugin_id):
 		"""
@@ -1123,7 +1146,8 @@ class _SimpleCarla(CarlaHostDLL):
 		midi_program_id:	MIDI Program index
 		@see carla_get_midi_program_count()
 		"""
-		return charPtrToString(self.lib.carla_get_midi_program_name(self.handle, plugin_id, midi_program_id))
+		return charPtrToString(self.lib.carla_get_midi_program_name(
+			self.handle, plugin_id, midi_program_id))
 
 	def get_midi_program_data(self, plugin_id, midi_program_id):
 		"""
@@ -1132,7 +1156,8 @@ class _SimpleCarla(CarlaHostDLL):
 		midi_program_id:	MIDI Program index
 		@see carla_get_midi_program_count()
 		"""
-		return structToDict(self.lib.carla_get_midi_program_data(self.handle, plugin_id, midi_program_id).contents)
+		return structToDict(self.lib.carla_get_midi_program_data(
+			self.handle, plugin_id, midi_program_id).contents)
 
 	def get_current_midi_program_index(self, plugin_id):
 		"""
@@ -1320,7 +1345,7 @@ class _SimpleCarla(CarlaHostDLL):
 	def cb_plugin_renamed(self, plugin_id, new_name):
 		self._plugins[plugin_id].plugin_renamed(new_name)
 
-	def cb_plugin_unavailable(self, plugin_id, errorMsg):
+	def cb_plugin_unavailable(self, plugin_id, error_msg):
 		self._plugins[plugin_id].plugin_unavailable(error_msg)
 
 	def cb_parameter_value_changed(self, plugin_id, index, value):
@@ -1378,7 +1403,7 @@ class _SimpleCarla(CarlaHostDLL):
 	def cb_inline_display_redraw(self, plugin_id):
 		self._plugins[plugin_id].inline_display_redraw()
 
-	def cb_debug(self, plugin_id, value1, value2, value3, valuef, valueStr):
+	def cb_debug(self, plugin_id, value1, value2, value3, valuef, value_str):
 		self._plugins[plugin_id].debug(value1, value2, value3, valuef, value_str)
 
 	# -------------------------------------------------------------------
@@ -1465,25 +1490,27 @@ class _SimpleCarla(CarlaHostDLL):
 			client_id, port_id, group_id, new_port_name)
 
 	def cb_patchbay_port_group_added(self, client_id, port_id, group_id, new_port_name):
-		logging.debug('cb_patchbay_port_group_added: groupId %s port_id %s group_id %s new_port_name %s',
-			groupId, port_id, group_id, new_port_name)
+		logging.debug('cb_patchbay_port_group_added: group_id %s port_id %s group_id %s new_port_name %s',
+			group_id, port_id, group_id, new_port_name)
 
-	def cb_patchbay_port_group_removed(self, groupId, port_id):
-		logging.debug('cb_patchbay_port_group_removed: groupId %s port_id %s',
-			groupId, port_id)
+	def cb_patchbay_port_group_removed(self, group_id, port_id):
+		logging.debug('cb_patchbay_port_group_removed: group_id %s port_id %s',
+			group_id, port_id)
 
-	def cb_patchbay_port_group_changed(self, groupId, port_id, group_id, new_port_name):
-		logging.debug('cb_patchbay_port_group_changed: groupId %s port_id %s group_id %s new_port_name %s',
-			groupId, port_id, group_id, new_port_name)
+	def cb_patchbay_port_group_changed(self, group_id, port_id, new_group_id, new_port_name):
+		logging.debug('cb_patchbay_port_group_changed: ' +
+			'group_id %s port_id %s new_group_id %s new_port_name %s',
+			group_id, port_id, new_group_id, new_port_name)
 
-	def cb_patchbay_connection_added(self, connection_id, client_out_id, port_out_id, client_in_id, port_in_id):
+	def cb_patchbay_connection_added(self, connection_id, client_out_id, port_out_id,
+		client_in_id, port_in_id):
 		"""
 		Handles patchbay changes. Passes notification of change to the clients.
 		"""
 		try:
 			out_client = self._clients[client_out_id]
 			in_client = self._clients[client_in_id]
-		except KeyError as e:
+		except KeyError:
 			logging.error('cb_patchbay_connection_added: client_id not in "_clients"')
 		else:
 			out_port = out_client.ports[port_out_id]
@@ -1529,7 +1556,7 @@ class _SimpleCarla(CarlaHostDLL):
 			None,										# extraPtr
 			PLUGIN_OPTIONS_NULL							# options
 			# ----------------------------------------- # ---------------
-		): raise Exception(f'Failed to add plugin "{plugin.plugin_def["label"]}"')
+		): raise RuntimeError(f'Failed to add plugin "{plugin.plugin_def["label"]}"')
 
 	# -------------------------------------------------------------------
 	# Plugin access funcs
@@ -1643,16 +1670,14 @@ class _SimpleCarla(CarlaHostDLL):
 		Generator which yields PatchbayPort - all audio in ports of all system clients.
 		"""
 		for client in self._sys_clients.values():
-			for port in client.audio_ins():
-				yield port
+			yield from client.audio_ins()
 
 	def system_audio_out_ports(self):
 		"""
 		Generator which yields PatchbayPort - all audio out ports of all system clients.
 		"""
 		for client in self._sys_clients.values():
-			for port in client.audio_outs():
-				yield port
+			yield from client.audio_outs()
 
 	def system_midi_in_clients(self):
 		"""
@@ -1677,16 +1702,14 @@ class _SimpleCarla(CarlaHostDLL):
 		Generator which yields PatchbayPort - all MIDI in ports of all system clients.
 		"""
 		for client in self._sys_clients.values():
-			for port in client.midi_ins():
-				yield port
+			yield from client.midi_ins()
 
 	def system_midi_out_ports(self):
 		"""
 		Generator which yields PatchbayPort - all MIDI out ports of all system clients.
 		"""
 		for client in self._sys_clients.values():
-			for port in client.midi_outs():
-				yield port
+			yield from client.midi_outs()
 
 	# -------------------------------------------------------------------
 	# PatchbayConnection retrieval
@@ -1709,7 +1732,7 @@ class _SimpleCarla(CarlaHostDLL):
 		"""
 		if not self.patchbay_connect(True, port1.client_id, port1.port_id,
 			port2.client_id, port2.port_id):
-			raise RuntimeError('Patchbay connect FAILED! %s -> %s', port1, port2)
+			raise RuntimeError(f'Patchbay connect failed between {port1} -> {port2}')
 
 	# -------------------------------------------------------------------
 	# Plugin filename autoload trick
@@ -1726,7 +1749,7 @@ class _SimpleCarla(CarlaHostDLL):
 		the plugin, instead of showing the file open dialog and returning the result.
 		"""
 		if self._autoload_plugin is not None:
-			raise Exception(f'Autoload already used by "{self._autoload_plugin}"')
+			raise RuntimeError(f'Autoload already used by "{self._autoload_plugin}"')
 		self._autoload_plugin = plugin
 		self._autoload_filename = filename
 		#logging.debug('Autoloading "%s"', filename)
@@ -1742,14 +1765,14 @@ class _SimpleCarla(CarlaHostDLL):
 
 		The callback must have this signature:
 
-			def funct(self, caption: str, filter: str)
+			def funct(self, caption: str, filetype_filter: str)
 
 		A typical implementation in Qt might be:
 
 			carla.set_open_file_callback(self.open_file_dialog)
 
-			def open_file_dialog(self, caption, filter):
-				filename, ok = QFileDialog.getOpenFileName(self, caption, "", filter)
+			def open_file_dialog(self, caption, filetype_filter):
+				filename, ok = QFileDialog.getOpenFileName(self, caption, "", filetype_filter)
 				return filename if ok else None
 
 		"""
@@ -1761,31 +1784,31 @@ class _SimpleCarla(CarlaHostDLL):
 
 		The callback must have this signature:
 
-			def funct(self, caption: str, filter: str, dirs_only: bool)
+			def funct(self, caption: str, filetype_filter: str, dirs_only: bool)
 
 		A typical implementation in Qt might be:
 
 			carla.set_save_file_callback(self.save_file_dialog)
 
-			def save_file_dialog(self, caption, filter):
-				filename, ok = QFileDialog.getOpenFileName(self, caption, "", filter)
+			def save_file_dialog(self, caption, filetype_filter):
+				filename, ok = QFileDialog.getOpenFileName(self, caption, "", filetype_filter)
 				return filename if ok else None
 
 		"""
 		self._save_file_callback = callback
 
-	def file_callback(self, ptr, action, dirs_only, caption, filter):
+	def file_callback(self, ptr, action, dirs_only, caption, filetype_filter):
 		if self._autoload_plugin is None:
 			caption  = charPtrToString(caption)
-			filter = charPtrToString(filter)
+			filetype_filter = charPtrToString(filetype_filter)
 			if action == FILE_CALLBACK_OPEN:
 				if self._open_file_callback is None:
 					raise RuntimeError('No callback function defined')
-				str_filename = self._open_file_callback(caption, filter)
+				str_filename = self._open_file_callback(caption, filetype_filter)
 			elif action == FILE_CALLBACK_SAVE:
 				if self._save_file_callback is None:
 					raise RuntimeError('No callback function defined')
-				str_filename = self._save_file_callback(caption, filter)
+				str_filename = self._save_file_callback(caption, filetype_filter)
 			else:
 				return None
 		else:
@@ -1881,7 +1904,7 @@ class Carla(_SimpleCarla):
 		self._cb_transport_mode_changed = callback
 
 	def on_buffersize_changed(self, callback):
-		self._cb_buffersize_changed = callback
+		self._cb_buffer_size_changed = callback
 
 	def on_sample_rate_changed(self, callback):
 		self._cb_sample_rate_changed = callback
@@ -1905,7 +1928,9 @@ class Carla(_SimpleCarla):
 	# Engine callback
 	# -------------------------------------------------------------------
 
-	def engine_callback(self, handle, action, plugin_id, value_1, value_2, value_3, float_val, string_val):
+	# pylint: disable = too-many-return-statements
+
+	def engine_callback(self, _, action, plugin_id, value_1, value_2, value_3, float_val, string_val):
 
 		string_val = charPtrToString(string_val)
 
@@ -1991,7 +2016,8 @@ class Carla(_SimpleCarla):
 				return self.cb_patchbay_client_data_changed(plugin_id, value_1, value_2)
 
 			if action == ENGINE_CALLBACK_PATCHBAY_CLIENT_POSITION_CHANGED:
-				return self.cb_patchbay_client_position_changed(plugin_id, value_1, value_2, value_3, int(round(float_val)))
+				return self.cb_patchbay_client_position_changed(
+					plugin_id, value_1, value_2, value_3, int(round(float_val)))
 
 			if action == ENGINE_CALLBACK_PATCHBAY_PORT_ADDED:
 				return self.cb_patchbay_port_added(plugin_id, value_1, value_2, value_3, string_val)
@@ -2012,8 +2038,10 @@ class Carla(_SimpleCarla):
 				return self.cb_patchbay_port_group_changed(plugin_id, value_1, value_2, string_val)
 
 			if action == ENGINE_CALLBACK_PATCHBAY_CONNECTION_ADDED:
-				client_out_id, port_out_id, client_in_id, port_in_id = [int(i) for i in string_val.split(":")]
-				return self.cb_patchbay_connection_added(plugin_id, client_out_id, port_out_id, client_in_id, port_in_id)
+				client_out_id, port_out_id, client_in_id, port_in_id = [
+					int(i) for i in string_val.split(":") ]
+				return self.cb_patchbay_connection_added(
+					plugin_id, client_out_id, port_out_id, client_in_id, port_in_id)
 
 			if action == ENGINE_CALLBACK_PATCHBAY_CONNECTION_REMOVED:
 				return self.cb_patchbay_connection_removed(plugin_id, value_1, value_2)
@@ -2088,10 +2116,14 @@ class Carla(_SimpleCarla):
 
 		except Exception as e:
 			logging.exception(e)
+			exc_type, _, exc_tb = sys.exc_info()
+			fname = os.path.split(exc_tb.tb_frame.f_code.co_filename)[1]
 			if self._cb_application_error is not None:
 				self._cb_application_error(exc_type.__name__, str(e), fname, exc_tb.tb_lineno)
 
 		return None
+
+	# pylint: enable = too-many-return-statements
 
 	# -------------------------------------------------------------------
 	# Helper functions for callbacks
@@ -2153,6 +2185,7 @@ class PatchbayClient:
 	def __init__(self):
 		self.ports = {}
 		self.client_id = None
+		self.client_name = None
 
 	# -------------------------------------------------------------------
 	# Methods which respond to patchbay changes
@@ -2428,11 +2461,7 @@ class PatchbayClient:
 		Implements the reduction of port clients to an exlusive set.
 		Used by "input_clients", "audio_input_clients", "output_clients", etc.
 		"""
-		return list(set( [
-			client \
-			for port in ports
-			for client in port.connected_clients()
-		 ] ))
+		return list(set(client for port in ports for client in port.connected_clients()))
 
 	def connections(self):
 		"""
@@ -2467,22 +2496,16 @@ class PatchbayClient:
 		Returns a list of all connections to the given client.
 		"client": PatchbayClient
 		"""
-		return [
-			conn \
-			for conn in self.connections() \
-			if conn.in_port.client_id == client.client_id \
-			or conn.out_port.client_id == client.client_id
-		]
+		return [ conn for conn in self.connections()
+			if client.client_id in (conn.in_port.client_id, conn.out_port.client_id) ]
 
 	def is_connected_to(self, client):
 		"""
 		Returns boolean True if any port is connected to the given client.
 		"client": PatchbayClient
 		"""
-		return any(
-			conn.in_port.client_id == client.client_id or conn.out_port.client_id == client.client_id \
-			for conn in self.connections()
-		)
+		return any(client.client_id in (conn.in_port.client_id, conn.out_port.client_id)
+			for conn in self.connections())
 
 
 class SystemPatchbayClient(PatchbayClient):
@@ -2640,14 +2663,14 @@ class PatchbayPort:
 		client: PatchbayClient
 		"""
 		return [ conn for conn in self._connections.values() \
-			if conn.in_port.client_id == client.client_id \
-			or conn.out_port.client_id == client.client_id ]
+			if client.client_id in (conn.in_port.client_id, conn.out_port.client_id) ]
 
 	def connected_ports(self):
 		"""
 		Returns list of PatchbayPort
 		"""
-		return [ conn.in_port if conn.out_port is self else conn.out_port for conn in self._connections.values() ]
+		return [ conn.in_port if conn.out_port is self else conn.out_port
+			for conn in self._connections.values() ]
 
 	def connected_clients(self):
 		"""
@@ -2741,15 +2764,12 @@ class Plugin(PatchbayClient):
 		self.client_id				= None	# Assigned by carla
 		self.client_name			= None	# Assigned by carla
 		self.plugin_id				= None
+		self.name					= None
 		self.moniker				= None
 		self.ports_ready			= False
 		self.added_to_carla			= False
 		self.removing_from_carla	= False
 		self.is_ready				= False
-		self.can_drywet				= False
-		self.can_volume				= False
-		self.can_balance			= False
-		self.can_pan				= False
 		self._active				= False
 		self._dry_wet				= None
 		self._volume				= None
@@ -2759,8 +2779,16 @@ class Plugin(PatchbayClient):
 		self._ctrl_channel			= None
 		self._unmute_volume			= 1.0
 		self._unbypass_wet			= 1.0
-		self.parameters				= {}								# Parameter objects. Key is parameter_id.
-		self._midi_notes			= np_zeros((16, 128), dtype = bool)	# array for determining whether midi active.
+		self.parameters				= {}								# Parameter objects.
+																		# Key is parameter_id.
+		self._midi_notes			= np_zeros((16, 128), dtype = bool)	# array for determining
+																		# whether midi active.
+		# attributes set from calling "get_plugin_info"
+		# pylint: disable = invalid-name
+		self.hints = None
+		self.optionsAvailable = None
+		self.optionsEnabled = None
+		# pylint: enable = invalid-name
 
 		self.unique_name = Carla.instance.get_unique_name(self)
 		self.moniker = self.unique_name if saved_state is None else saved_state["vars"]["moniker"]
@@ -2779,6 +2807,9 @@ class Plugin(PatchbayClient):
 		"""
 		Called from Carla after this plugin has been added and ID'd.
 		"""
+
+		# pylint: disable = attribute-defined-outside-init
+
 		self.plugin_id = plugin_id
 
 		carla = Carla.instance
@@ -2791,7 +2822,9 @@ class Plugin(PatchbayClient):
 		self._midi_out_count = counts['outs']
 
 		# basic info
-		# 'type', 'category', 'hints', 'optionsAvailable', 'optionsEnabled', 'filename', 'name', 'label', 'maker', 'copyright', 'iconName', 'uniqueId'
+		# 'type', 'category', 'hints', 'optionsAvailable',
+		# 'optionsEnabled', 'filename', 'name', 'label', 'maker', 'copyright',
+		# 'iconName', 'uniqueId'
 		info = carla.get_plugin_info(self.plugin_id)
 		for k,v in info.items():
 			setattr(self, k, v)
@@ -2845,6 +2878,8 @@ class Plugin(PatchbayClient):
 
 		self.finalize_init()
 		self.check_ports_ready()
+
+		# pylint: enable = attribute-defined-outside-init
 
 	def finalize_init(self):
 		"""
@@ -3074,9 +3109,9 @@ class Plugin(PatchbayClient):
 			self._cb_removed()
 
 	def internal_value_changed(self, index, value):
-		if index == PARAMETER_NULL:
+		if index in (PARAMETER_NULL, PARAMETER_MAX):
 			return
-		elif index == PARAMETER_ACTIVE:
+		if index == PARAMETER_ACTIVE:
 			self.active_changed(bool(value))
 		elif index == PARAMETER_DRYWET:
 			self.dry_wet_changed(value)
@@ -3090,16 +3125,12 @@ class Plugin(PatchbayClient):
 			self.panning_changed(value)
 		elif index == PARAMETER_CTRL_CHANNEL:
 			self.ctrl_channel_changed(value)
-		elif index == PARAMETER_MAX:
-			return
+		elif index in self.parameters:
+			parameter = self.parameters[index]
+			parameter.internal_value_changed(value)
+			self.parameter_internal_value_changed(parameter, value)
 		else:
-			if index in self.parameters:
-				parameter = self.parameters[index]
-				parameter.internal_value_changed(value)
-				self.parameter_internal_value_changed(parameter, value)
-			else:
-				logging.error('Parameter "%d" not in "%s" "parameters"',
-					index, self)
+			logging.error('Parameter "%d" not in "%s" "parameters"', index, self)
 
 	def parameter_internal_value_changed(self, parameter, value):
 		"""
@@ -3412,12 +3443,18 @@ class Parameter:
 		"""
 		self.plugin_id = plugin_id
 		self.parameter_id = parameter_id
+		self.index = None
 		self.name = "[unused]"	# We do not call get_parameter_info for unused parameters
+		self.type = None
+		self.hints = None
+		self.min = None
+		self.max = None
 		self.__value = None
 		carla = Carla.instance
 
 		# Basic data (get_parameter_data)
-		# 'type', 'hints', 'index', 'rindex', 'midiChannel', 'mappedControlIndex', 'mappedMinimum', 'mappedMaximum', 'mappedFlags'
+		# 'type', 'hints', 'index', 'rindex', 'midiChannel',
+		# 'mappedControlIndex', 'mappedMinimum', 'mappedMaximum', 'mappedFlags'
 		info = carla.get_parameter_data(self.plugin_id, self.parameter_id)
 		for k,v in info.items():
 			setattr(self, k, v)
@@ -3454,7 +3491,7 @@ class Parameter:
 			# Scale points (get_parameter_scalepoint_info) if necessary
 			self.scale_points = [ ( sp['label'], sp['value'] ) for sp in [
 				carla.get_parameter_scalepoint_info(self.plugin_id, self.parameter_id, sc_idx) \
-				for sc_idx in range(self.scalePointCount)
+				for sc_idx in range(self.scalePointCount)	# pylint: disable = no-member
 			]] if self.uses_scalepoints else None
 
 	def internal_value_changed(self, value):
@@ -3501,9 +3538,8 @@ class Parameter:
 		return Carla.instance.plugin(self.plugin_id)
 
 	def __str__(self):
-		return '<Parameter [{0}] "{1}" {2} {3} value: {4}>'.format(
-			self.index,
-			self.name,
+		return '<Parameter [{}] "{}" {} {} value: {}>'.format(
+			self.index, self.name,
 			("input" if self.is_input \
 				else "output" if self.is_output \
 				else "unused"),

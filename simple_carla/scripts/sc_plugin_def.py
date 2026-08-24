@@ -21,29 +21,13 @@
 Allows the user to select a plugin using Carla's plugin dialog and writes it's
 plugin_def usable by simple_carla.Plugin to STDOUT.
 """
-import argparse, logging, sys
+import argparse, logging
 from repr_soso import Repr
-from PyQt5.QtWidgets import QApplication, QMainWindow
-from PyQt5.QtCore import QTimer
-from simple_carla.plugin_dialog import CarlaPluginDialog
+from PyQt5.QtWidgets import QApplication
+from simple_carla import CarlaPluginDialog
 
 ESSENTIALS = ['name', 'build', 'type', 'filename', 'label', 'uniqueId']
 
-
-class MainWindow(QMainWindow):
-
-	def __init__(self, options):
-		super().__init__()
-		self.options = options
-
-	def show_dialog(self):
-		self.plugin_def = CarlaPluginDialog(self).exec_dialog()
-		if self.plugin_def is not None:
-			if self.options.full:
-				Repr(self.plugin_def).print()
-			else:
-				Repr({ k:self.plugin_def[k] for k in ESSENTIALS }).print()
-		self.close()
 
 def main():
 	p = argparse.ArgumentParser()
@@ -57,9 +41,15 @@ def main():
 		level = logging.DEBUG if options.verbose else logging.ERROR,
 		format = "[%(filename)24s:%(lineno)-4d] %(levelname)-8s %(message)s"
 	)
-	app = QApplication([])
-	window = MainWindow(options)
-	window.show_dialog()
+	_ = QApplication([])
+	plugin_dialog = CarlaPluginDialog(None)
+	plugin_def = plugin_dialog.exec()
+	if plugin_def is not None:
+		if options.full:
+			Repr(plugin_def).print()
+		else:
+			Repr({ k:plugin_def[k] for k in ESSENTIALS }).print()
+	# Do not call app.exec() here - it will cause the program to hang (MainWindow not shown).
 
 
 if __name__ == "__main__":

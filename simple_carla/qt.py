@@ -20,14 +20,9 @@
 """
 Qt -enabled classes which utilize signals rather than callbacks.
 """
-import logging, traceback, os, sys
+import logging, os, sys
 from PyQt5.QtCore import	QObject, pyqtSignal
-from simple_carla import	_SimpleCarla, Plugin, Parameter, \
-							PatchbayClient, PatchbayPort, PatchbayConnection
-
-from carla_backend import (
-
-	charPtrToString,
+from carla_backend import (charPtrToString,
 
 	# Callback action codes:
 	ENGINE_CALLBACK_DEBUG,
@@ -77,9 +72,9 @@ from carla_backend import (
 	ENGINE_CALLBACK_PATCHBAY_PORT_GROUP_REMOVED,
 	ENGINE_CALLBACK_PATCHBAY_PORT_GROUP_CHANGED,
 	ENGINE_CALLBACK_PARAMETER_MAPPED_RANGE_CHANGED,
-	ENGINE_CALLBACK_PATCHBAY_CLIENT_POSITION_CHANGED,
-
-)
+	ENGINE_CALLBACK_PATCHBAY_CLIENT_POSITION_CHANGED )
+from simple_carla import (_SimpleCarla, Plugin, Parameter, PatchbayClient,
+	PatchbayPort, PatchbayConnection)
 
 
 class CarlaQt(_SimpleCarla, QObject):
@@ -116,6 +111,9 @@ class CarlaQt(_SimpleCarla, QObject):
 	# -----------------------------
 	# Engine callback
 	# -----------------------------
+
+	# pylint: disable = duplicate-code, too-many-return-statements
+
 
 	def engine_callback(self, _, action, plugin_id, value_1, value_2, value_3, float_val, string_val):
 
@@ -204,7 +202,8 @@ class CarlaQt(_SimpleCarla, QObject):
 				return self.cb_patchbay_client_data_changed(plugin_id, value_1, value_2)
 
 			if action == ENGINE_CALLBACK_PATCHBAY_CLIENT_POSITION_CHANGED:
-				return self.cb_patchbay_client_position_changed(plugin_id, value_1, value_2, value_3, int(round(float_val)))
+				return self.cb_patchbay_client_position_changed(
+					plugin_id, value_1, value_2, value_3, int(round(float_val)))
 
 			if action == ENGINE_CALLBACK_PATCHBAY_PORT_ADDED:
 				return self.cb_patchbay_port_added(plugin_id, value_1, value_2, value_3, string_val)
@@ -225,8 +224,10 @@ class CarlaQt(_SimpleCarla, QObject):
 				return self.cb_patchbay_port_group_changed(plugin_id, value_1, value_2, string_val)
 
 			if action == ENGINE_CALLBACK_PATCHBAY_CONNECTION_ADDED:
-				client_out_id, port_out_id, client_in_id, port_in_id = [int(i) for i in string_val.split(":")]
-				return self.cb_patchbay_connection_added(plugin_id, client_out_id, port_out_id, client_in_id, port_in_id)
+				client_out_id, port_out_id, client_in_id, port_in_id = [
+					int(i) for i in string_val.split(":")]
+				return self.cb_patchbay_connection_added(
+					plugin_id, client_out_id, port_out_id, client_in_id, port_in_id)
 
 			if action == ENGINE_CALLBACK_PATCHBAY_CONNECTION_REMOVED:
 				return self.cb_patchbay_connection_removed(plugin_id, value_1, value_2)
@@ -258,13 +259,13 @@ class CarlaQt(_SimpleCarla, QObject):
 				return self.sig_cancelable_action.emit(plugin_id, bool(value_1 != 0), string_val)
 
 			if action == ENGINE_CALLBACK_PROJECT_LOAD_FINISHED:
-				return
+				return None
 
 			if action == ENGINE_CALLBACK_NSM:
-				return
+				return None
 
 			if action == ENGINE_CALLBACK_IDLE:
-				return
+				return None
 
 			if action == ENGINE_CALLBACK_INFO:
 				return self.sig_info.emit(string_val)
@@ -282,6 +283,10 @@ class CarlaQt(_SimpleCarla, QObject):
 			exc_type, _, exc_tb = sys.exc_info()
 			fname = os.path.split(exc_tb.tb_frame.f_code.co_filename)[1]
 			self.sig_application_error.emit(exc_type.__name__, str(e), fname, exc_tb.tb_lineno)
+
+		return None
+
+	# pylint: enable = duplicate-code, too-many-return-statements
 
 	# -----------------------------
 	# Helper functions for callbacks
@@ -351,6 +356,8 @@ class AbstractQtPlugin(Plugin):
 	layout.addWidget(plugin)
 	"""
 
+	# pylint: disable = no-member
+
 	def ready(self):
 		"""
 		Called after post_embed_init() and all ports ready.
@@ -410,6 +417,8 @@ class AbstractQtPlugin(Plugin):
 		"""
 		self.sig_parameter_changed.emit(self, parameter, value)
 
+	# pylint: enable = no-member
+
 
 class QtPlugin(AbstractQtPlugin, QObject):
 	"""
@@ -438,6 +447,7 @@ class QtPlugin(AbstractQtPlugin, QObject):
 
 
 	def __init__(self, plugin_def = None, *, saved_state = None):
+		# pylint: disable-next = non-parent-init-called
 		QObject.__init__(self)
 		Plugin.__init__(self, plugin_def, saved_state = saved_state)
 

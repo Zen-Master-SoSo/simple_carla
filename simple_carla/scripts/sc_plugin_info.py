@@ -26,12 +26,14 @@ from threading import Event
 from PyQt5.QtWidgets import QApplication, QMainWindow
 from PyQt5.QtCore import Qt, pyqtSlot
 from qt_extras import DevilBox
-from simple_carla import EngineInitFailure
+from simple_carla import CarlaPluginDialog, EngineInitFailure
 from simple_carla.qt import CarlaQt, QtPlugin, Plugin
-from simple_carla.plugin_dialog import CarlaPluginDialog
 
 
 class MainWindow(QMainWindow):
+	"""
+	Window used for displaying info.
+	"""
 
 	def __init__(self):
 		super().__init__()
@@ -47,7 +49,7 @@ class MainWindow(QMainWindow):
 
 	def show_dialog(self):
 		self.ready_event.wait()
-		plugin_def = CarlaPluginDialog(self).exec_dialog()
+		plugin_def = CarlaPluginDialog(self).exec()
 		if plugin_def is None:
 			self.close()
 		else:
@@ -95,7 +97,7 @@ Filename:             {plugin.filename}
 				('Can be CV controlled:', 'can_be_cv_controlled')
 			]:
 				try:
-					print(label, getattr(param, att));
+					print(label, getattr(param, att))
 				except AttributeError:
 					pass
 			print()
