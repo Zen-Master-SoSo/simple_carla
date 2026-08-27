@@ -246,7 +246,7 @@ except ModuleNotFoundError:
 # pylint: enable = wrong-import-position
 
 
-__version__ = "2.10.0"
+__version__ = "2.11.0"
 
 
 # -------------------------------------------------------------------
