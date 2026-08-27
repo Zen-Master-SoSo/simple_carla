@@ -21,13 +21,15 @@
 Allows the user to select a plugin using Carla's plugin dialog and display a
 bunch of info about the plugin in a human -readable format.
 """
-import argparse, logging
-from threading import Event
-from PyQt5.QtWidgets import QApplication, QMainWindow
-from PyQt5.QtCore import Qt, pyqtSlot
+import sys, argparse, logging
+from PyQt5.QtCore import Qt, pyqtSlot, QTimer
+from PyQt5.QtGui import QKeySequence, QFont
+from PyQt5.QtWidgets import QApplication, QMainWindow, QTextEdit, QShortcut
 from qt_extras import DevilBox
 from simple_carla import CarlaPluginDialog, EngineInitFailure
 from simple_carla.qt import CarlaQt, QtPlugin, Plugin
+
+CR = "\n"
 
 
 class MainWindow(QMainWindow):
@@ -37,30 +39,33 @@ class MainWindow(QMainWindow):
 
 	def __init__(self):
 		super().__init__()
-		self.ready_event = Event()
-		self.carla = CarlaQt('carla')
+		shortcut = QShortcut(QKeySequence('Ctrl+Q'), self)
+		shortcut.activated.connect(self.close)
+		shortcut = QShortcut(QKeySequence('Esc'), self)
+		shortcut.activated.connect(self.close)
+		self.text_box = QTextEdit(self)
+		self.text_box.setReadOnly(True)
+		self.text_box.setFont(QFont('monospace', 11))
+		self.setCentralWidget(self.text_box)
+		self.resize(600, 520)
+		self.carla = CarlaQt('plugin_info')
 		self.carla.sig_engine_started.connect(self.slot_engine_started)
 		self.carla.engine_init()
 
 	@pyqtSlot(int, int, int, int, float, str)
 	def slot_engine_started(self, *_):
 		logging.debug('======= Engine started ======== ')
-		self.ready_event.set()
-
-	def show_dialog(self):
-		self.ready_event.wait()
-		plugin_def = CarlaPluginDialog(self).exec()
-		if plugin_def is None:
-			self.close()
-		else:
+		if plugin_def := CarlaPluginDialog(self).exec_dialog():
 			plugin = QtPlugin(plugin_def)
 			plugin.sig_ready.connect(self.plugin_ready, type = Qt.QueuedConnection)
 			plugin.add_to_carla()
+		else:
+			QTimer.singleShot(1, self.close)
 
 	@pyqtSlot(Plugin)
 	def plugin_ready(self, plugin):
 		logging.debug('Received sig_ready from %s', plugin)
-		print(f"""
+		self.text_box.append(f"""
 Plugin Name:          {plugin.original_plugin_name}
 Audio Inputs:         {plugin.audio_in_count}
 Audio Outputs:        {plugin.audio_out_count}
@@ -72,6 +77,7 @@ Maker:                {plugin.maker}
 Category:             {plugin.category}
 Label:                {plugin.label}
 Filename:             {plugin.filename}
+
 """)
 		for param in plugin.parameters.values():
 			param.type_name = 'Boolean' if param.is_boolean \
@@ -97,12 +103,16 @@ Filename:             {plugin.filename}
 				('Can be CV controlled:', 'can_be_cv_controlled')
 			]:
 				try:
-					print(label, getattr(param, att))
+					value = getattr(param, att)
 				except AttributeError:
 					pass
-			print()
+				else:
+					self.text_box.append(f'{label:24s}: {value}')
+			self.text_box.append(CR)
+			self.text_box.verticalScrollBar().setSliderPosition(0)
+
+	def closeEvent(self, _):
 		self.carla.delete()
-		QApplication.instance().quit()
 
 
 def main():
@@ -121,13 +131,14 @@ def main():
 	except EngineInitFailure as e:
 		DevilBox(f'<h2>{e.args[0]}</h2><p>Possible reason:<br/>{e.args[1]}</p>' \
 			if e.args[1] else e.args[0])
+		return 1
 	else:
-		window.show_dialog()
-		app.exec()
+		window.show()
+		return app.exec()
 
 
 if __name__ == "__main__":
-	main()
+	sys.exit(main() or 0)
 
 
 #  end simple_carla/scripts/sc_plugin_info.py

@@ -49,7 +49,7 @@ class CarlaPluginDialog(PluginDatabaseW):
 			gCarla.utils = CarlaUtils(carla_binaries_path / 'libcarla_utils.so')
 		super().__init__(parent, Carla(), True)
 
-	def exec(self):
+	def exec_dialog(self):
 		return self.fRetPlugin if super().exec() else None
 
 
