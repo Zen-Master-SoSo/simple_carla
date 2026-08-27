@@ -24,8 +24,8 @@ bunch of info about the plugin in a human -readable format.
 import sys, argparse, logging
 from PyQt5.QtCore import Qt, pyqtSlot, QTimer
 from PyQt5.QtGui import QKeySequence
-from PyQt5.QtWidgets import (QApplication, QDialog, QShortcut, QTabWidget,
-	QComboBox, QFrame, QStackedWidget, QTableWidget, QTableWidgetItem, QPushButton, QVBoxLayout)
+from PyQt5.QtWidgets import (QApplication, QDialog, QShortcut, QTabWidget, QComboBox, QFrame,
+	QStackedWidget, QTableWidget, QHeaderView, QTableWidgetItem, QPushButton, QVBoxLayout, QSizePolicy)
 from qt_extras import DevilBox
 from simple_carla import CarlaPluginDialog, EngineInitFailure
 from simple_carla.qt import CarlaQt, QtPlugin, Plugin
@@ -56,7 +56,7 @@ class PluginInfoDialog(QDialog):
 		lo.addWidget(self.tabs)
 		lo.addWidget(self.pb)
 		self.setLayout(lo)
-		self.resize(600, 520)
+		self.resize(600, 471)
 		self.carla = CarlaQt('plugin_info')
 		self.carla.sig_engine_started.connect(self.slot_engine_started)
 		self.carla.engine_init()
@@ -77,24 +77,36 @@ class PluginInfoDialog(QDialog):
 	@pyqtSlot(Plugin)
 	def plugin_ready(self, plugin):
 		logging.debug('Received sig_ready from %s', plugin)
+		self.tabs.setCurrentIndex(0)
 		self.basic_info.clear()
 		self.basic_info.setRowCount(11)
-		for row, tup in enumerate([
-			('Plugin Name',          plugin.original_plugin_name),
-			('Audio Inputs',         plugin.audio_in_count),
-			('Audio Outputs',        plugin.audio_out_count),
-			('MIDI Inputs',          plugin.midi_in_count),
-			('MIDI Outputs',         plugin.midi_out_count),
-			('Input Parameters',     plugin.input_parameter_count),
-			('Output Parameters',    plugin.output_parameter_count),
-			('Maker',                plugin.maker),
-			('Category',             plugin.category),
-			('Label',                plugin.label),
-			('Filename',             plugin.filename)
+		self.basic_info.setVerticalHeaderLabels([
+			'Plugin Name',
+			'Audio Inputs',
+			'Audio Outputs',
+			'MIDI Inputs',
+			'MIDI Outputs',
+			'Input Parameters',
+			'Output Parameters',
+			'Maker',
+			'Category',
+			'Label',
+			'Filename'
+		])
+		for row, value in enumerate([
+			plugin.original_plugin_name,
+			plugin.audio_in_count,
+			plugin.audio_out_count,
+			plugin.midi_in_count,
+			plugin.midi_out_count,
+			plugin.input_parameter_count,
+			plugin.output_parameter_count,
+			plugin.maker,
+			plugin.category,
+			plugin.label,
+			plugin.filename
 		]):
-			self.basic_info.setItem(row, 0, QTableWidgetItem(tup[0]))
-			self.basic_info.setItem(row, 1, QTableWidgetItem(str(tup[1])))
-		self.basic_info.resizeColumnsToContents()
+			self.basic_info.setItem(row, 0, QTableWidgetItem(str(value)))
 		params = plugin.input_parameters()
 		self.tabs.setTabText(1, f'Input Parameters ({len(params)})')
 		self.input_parameters.fill_params(params)
@@ -116,7 +128,6 @@ class ParametersTab(QFrame):
 		super().__init__(parent)
 		self.combo = QComboBox(self)
 		self.stack = QStackedWidget(self)
-		self.stack.setLayout(QVBoxLayout())
 		lo = QVBoxLayout()
 		lo.setContentsMargins(0, 0, 0, 0)
 		lo.setSpacing(2)
@@ -130,48 +141,63 @@ class ParametersTab(QFrame):
 		while self.stack.count() > 0:
 			self.stack.removeWidget(self.stack.widget(0))
 		for param in params:
-			table = create_table(self.stack)
-			table.setRowCount(17)
-			row = 0
 			param.type_name = 'Boolean' if param.is_boolean \
 				else 'Integer' if param.is_integer \
 				else 'Float'
-			for label, att in [
-				('Parameter:           ', 'name'),
-				('Symbol:              ', 'symbol'),
-				('Comment:             ', 'comment'),
-				('Group Name:          ', 'groupName'),
-				('Unit:                ', 'unit'),
-				('Enabled:             ', 'is_enabled'),
-				('Type:                ', 'type_name'),
-				('Min:                 ', 'min'),
-				('Max:                 ', 'max'),
-				('Step:                ', 'step'),
-				('Automatable:         ', 'is_automatable'),
-				('Read only:           ', 'is_read_only'),
-				('Uses samplerate:     ', 'uses_samplerate'),
-				('Uses scalepoints:    ', 'uses_scalepoints'),
-				('Scale point count:   ', 'scalePointCount'),
-				('Uses custom text:    ', 'uses_custom_text'),
-				('Can be CV controlled:', 'can_be_cv_controlled')
-			]:
+			table = create_table(self.stack)
+			table.setRowCount(17)
+			table.setVerticalHeaderLabels([
+				'Parameter',
+				'Symbol',
+				'Comment',
+				'Group Name',
+				'Unit',
+				'Enabled',
+				'Type',
+				'Min',
+				'Max',
+				'Step',
+				'Automatable',
+				'Read only',
+				'Uses samplerate',
+				'Uses scalepoints',
+				'Scale point count',
+				'Uses custom text',
+				'Can be CV controlled'
+			])
+			for row, att in enumerate([
+				'name',
+				'symbol',
+				'comment',
+				'groupName',
+				'unit',
+				'is_enabled',
+				'type_name',
+				'min',
+				'max',
+				'step',
+				'is_automatable',
+				'is_read_only',
+				'uses_samplerate',
+				'uses_scalepoints',
+				'scalePointCount',
+				'uses_custom_text',
+				'can_be_cv_controlled'
+			]):
 				try:
 					value = getattr(param, att)
 				except AttributeError:
 					value = '[error]'
-				table.setItem(row, 0, QTableWidgetItem(label))
-				table.setItem(row, 1, QTableWidgetItem(str(value)))
-				row += 1
-			table.resizeColumnsToContents()
+				table.setItem(row, 0, QTableWidgetItem(str(value)))
 			self.stack.addWidget(table)
 			self.combo.addItem(param.name)
 
 
 def create_table(parent):
 	table = QTableWidget(parent)
-	table.setColumnCount(2)
-	table.setHorizontalHeaderLabels(['Property', 'Value'])
-	table.verticalHeader().setVisible(False)
+	table.setColumnCount(1)
+	table.horizontalHeader().setVisible(False)
+	table.horizontalHeader().setStretchLastSection(True)
 	table.verticalHeader().setDefaultSectionSize(21)
 	return table
 
