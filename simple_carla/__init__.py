@@ -295,19 +295,17 @@ class _SimpleCarla(CarlaHostDLL):
 	idle_interval		= 1 / 20
 	instance			= None
 	client_name			= None
-	_autoload_plugin	= None
-	_autoload_filename	= None
 	_cptr_filename		= None # Pointer which is held onto so as not to get segfaults
 
 	# -------------------------------------------------------------------
 	# Singleton instantiation
 
-	def __new__(cls, client_name = 'simple_carla'):
+	def __new__(cls, client_name = 'simple-carla'):
 		if cls.instance is None:
 			cls.instance = Carla.instance = super().__new__(cls)
 		return cls.instance
 
-	def __init__(self, client_name = 'simple_carla'):
+	def __init__(self, client_name = 'simple-carla'):
 		"""
 		client_name is the name which appears in JACK audio connection kit.
 		"""
@@ -323,6 +321,7 @@ class _SimpleCarla(CarlaHostDLL):
 			CarlaHostDLL.__init__(self, carla_binaries_path / 'libcarla_standalone2.so', False)
 
 			self._run_idle_loop = False
+			# Note: _engine_callback, _file_callback are needed, else carla segfaults
 			self._engine_callback = EngineCallbackFunc(self.engine_callback)
 			self.lib.carla_set_engine_callback(self.handle, self._engine_callback, None)
 			self._file_callback = FileCallbackFunc(self.file_callback)
@@ -836,13 +835,13 @@ class _SimpleCarla(CarlaHostDLL):
 	# Plugin options
 
 	@polite_function
-	def set_ctrl_channel(self, plugin_id, channel):
+	def set_control_channel(self, plugin_id, channel):
 		"""
 		Change a plugin's internal control channel.
 		plugin_id:		Plugin
 		channel:		New channel
 		"""
-		self.lib.carla_set_ctrl_channel(self.handle, plugin_id, channel)
+		self.lib.carla_set_control_channel(self.handle, plugin_id, channel)
 
 	@polite_function
 	def set_program(self, plugin_id, program_id):
@@ -1556,7 +1555,9 @@ class _SimpleCarla(CarlaHostDLL):
 			None,										# extraPtr
 			PLUGIN_OPTIONS_NULL							# options
 			# ----------------------------------------- # ---------------
-		): raise RuntimeError(f'Failed to add plugin "{plugin.plugin_def["label"]}"')
+		):
+			plugin.add_failed()
+			raise AddPluginFailure(plugin)
 
 	# -------------------------------------------------------------------
 	# Plugin access funcs
@@ -1735,29 +1736,7 @@ class _SimpleCarla(CarlaHostDLL):
 			raise RuntimeError(f'Patchbay connect failed between {port1} -> {port2}')
 
 	# -------------------------------------------------------------------
-	# Plugin filename autoload trick
-
-	def autoload(self, plugin, filename, callback = None):
-		"""
-		Tell Carla to load the given filename for the given plugin.
-
-		Some plugins, (such as liquidsfz) do not have an input file parameter, but
-		instead, requests the host to display an open file dialog from which the user
-		may select an SFZ file to load. This function triggers the plugin's host gui
-		display which will call Carla.file_callback(). When there is a plugin to autoload
-		on deck, Carla.file_callback() will return the "autoload_filename" property of
-		the plugin, instead of showing the file open dialog and returning the result.
-		"""
-		if self._autoload_plugin is not None:
-			raise RuntimeError(f'Autoload already used by "{self._autoload_plugin}"')
-		self._autoload_plugin = plugin
-		self._autoload_filename = filename
-		#logging.debug('Autoloading "%s"', filename)
-		self.show_custom_ui(plugin.plugin_id, True)
-		self._autoload_plugin = None
-		self._autoload_filename = None
-		if callable(callback):
-			callback()
+	# Open file callback
 
 	def set_open_file_callback(self, callback):
 		"""
@@ -1798,21 +1777,18 @@ class _SimpleCarla(CarlaHostDLL):
 		self._save_file_callback = callback
 
 	def file_callback(self, ptr, action, dirs_only, caption, filetype_filter):
-		if self._autoload_plugin is None:
-			caption  = charPtrToString(caption)
-			filetype_filter = charPtrToString(filetype_filter)
-			if action == FILE_CALLBACK_OPEN:
-				if self._open_file_callback is None:
-					raise RuntimeError('No callback function defined')
-				str_filename = self._open_file_callback(caption, filetype_filter)
-			elif action == FILE_CALLBACK_SAVE:
-				if self._save_file_callback is None:
-					raise RuntimeError('No callback function defined')
-				str_filename = self._save_file_callback(caption, filetype_filter)
-			else:
-				return None
+		caption  = charPtrToString(caption)
+		filetype_filter = charPtrToString(filetype_filter)
+		if action == FILE_CALLBACK_OPEN:
+			if self._open_file_callback is None:
+				raise RuntimeError('No open file callback function defined')
+			str_filename = self._open_file_callback(caption, filetype_filter)
+		elif action == FILE_CALLBACK_SAVE:
+			if self._save_file_callback is None:
+				raise RuntimeError('No save file callback function defined')
+			str_filename = self._save_file_callback(caption, filetype_filter)
 		else:
-			str_filename = self._autoload_filename
+			return None
 		if str_filename:
 			self._cptr_filename = c_char_p(str_filename.encode("utf-8"))
 			retval = cast(byref(self._cptr_filename), POINTER(c_uintptr))
@@ -2776,7 +2752,7 @@ class Plugin(PatchbayClient):
 		self._balance_left			= 0.0
 		self._balance_right			= 0.0
 		self._panning				= 0.0
-		self._ctrl_channel			= None
+		self._control_channel			= None
 		self._unmute_volume			= 1.0
 		self._unbypass_wet			= 1.0
 		self.parameters				= {}								# Parameter objects.
@@ -2796,24 +2772,31 @@ class Plugin(PatchbayClient):
 	def add_to_carla(self):
 		"""
 		Tells Carla to add this plugin. At this point there is no plugin_id assigned,
-		parameters setup, or ports setup.
+		parameters setup, or ports setup. These are set in "post_embed_init".
+
+		See also: Plugin.finalize_init()
 		"""
 		if self.added_to_carla:
 			raise RuntimeWarning(f'Plugin {self} already added to Carla')
 		self.added_to_carla = True
 		Carla.instance.add_plugin(self)
 
+	def add_failed(self):
+		"""
+		Called if Carla.add_plugin fails (in addition to an AddPluginFailure exception
+		being raised). This often occurs if the requested plugin has not been installed.
+
+		Extend this function in your plugin to, for example, disable user interaction.
+		"""
+
 	def post_embed_init(self, plugin_id):
 		"""
 		Called from Carla after this plugin has been added and ID'd.
 		"""
-
-		# pylint: disable = attribute-defined-outside-init
-
 		self.plugin_id = plugin_id
-
 		carla = Carla.instance
 
+		# pylint: disable = attribute-defined-outside-init
 		counts = carla.get_audio_port_count_info(self.plugin_id)
 		self._audio_in_count = counts['ins']
 		self._audio_out_count = counts['outs']
@@ -2876,10 +2859,10 @@ class Plugin(PatchbayClient):
 			param = Parameter(self.plugin_id, parameter_id)
 			self.parameters[param.index] = param
 
+		# pylint: enable = attribute-defined-outside-init
 		self.finalize_init()
 		self.check_ports_ready()
 
-		# pylint: enable = attribute-defined-outside-init
 
 	def finalize_init(self):
 		"""
@@ -2944,6 +2927,7 @@ class Plugin(PatchbayClient):
 		"""
 		Called from Carla.cb_plugin_removed; updates contained Parameters
 		"""
+		logging.debug('plugin_id_changed; old: %d, new: %d', self.plugin_id, new_plugin_id)
 		self.plugin_id = new_plugin_id
 		for param in self.parameters.values():
 			param.plugin_id = new_plugin_id
@@ -2974,6 +2958,12 @@ class Plugin(PatchbayClient):
 		for key, value in self.saved_state["parameters"].items():
 			if not value is None and int(key) in self.parameters:
 				self.parameters[int(key)].value = value
+
+	# -------------------------------------------------------------------
+	# User interface
+
+	def show_custom_ui(self, state):
+		Carla.instance.show_custom_ui(self.plugin_id, state)
 
 	# -------------------------------------------------------------------
 	# Port counts
@@ -3124,7 +3114,7 @@ class Plugin(PatchbayClient):
 		elif index == PARAMETER_PANNING:
 			self.panning_changed(value)
 		elif index == PARAMETER_CTRL_CHANNEL:
-			self.ctrl_channel_changed(value)
+			self.control_channel_changed(value)
 		elif index in self.parameters:
 			parameter = self.parameters[index]
 			parameter.internal_value_changed(value)
@@ -3165,8 +3155,10 @@ class Plugin(PatchbayClient):
 			self, index)
 
 	def option_changed(self, option, state):
-		logging.debug('option changed - %s option %s state %s',
-			self, option, state)
+		"""
+		Called in response to ENGINE_CALLBACK_OPTION_CHANGED.
+		This can be triggered when loading a plugin's saved state.
+		"""
 
 	def ui_state_changed(self, state):
 		"""
@@ -3202,6 +3194,10 @@ class Plugin(PatchbayClient):
 		pass
 
 	def update(self):
+		"""
+		Called when receiving ENGINE_CALLBACK_UPDATE from carla.
+		This occurs when loading a state file.
+		"""
 		logging.debug('%s update', self)
 
 	def reload_info(self):
@@ -3240,8 +3236,8 @@ class Plugin(PatchbayClient):
 	def panning_changed(self, value):
 		self._panning = value
 
-	def ctrl_channel_changed(self, value):
-		self._ctrl_channel = value
+	def control_channel_changed(self, value):
+		self._control_channel = value
 
 	# -------------------------------------------------------------------
 	# Properties accessed only from outside, not by carla
@@ -3386,22 +3382,22 @@ class Plugin(PatchbayClient):
 		Carla.instance.set_panning(self.plugin_id, value)
 
 	@property
-	def ctrl_channel(self):
+	def control_channel(self):
 		"""
 		Not sure what this does.
 		"""
-		return self._ctrl_channel
+		return self._control_channel
 
-	@ctrl_channel.setter
-	def ctrl_channel(self, value):
+	@control_channel.setter
+	def control_channel(self, value):
 		"""
 		Not sure what this does.
 		"""
-		self.set_ctrl_channel(value)
+		self.set_control_channel(value)
 
-	def set_ctrl_channel(self, value):
-		Carla.instance.set_ctrl_channel(self.plugin_id, value)
-		self._ctrl_channel = value
+	def set_control_channel(self, value):
+		Carla.instance.set_control_channel(self.plugin_id, value)
+		self._control_channel = value
 
 	# -------------------------------------------------------------------
 	# Functions called from outside
@@ -3558,8 +3554,19 @@ class EngineInitFailure(RuntimeError):
 	"""
 	Raised if carla fails to initialize.
 	"""
+
 	def __init__(self):
 		super().__init__('Could not initialize Carla', Carla.instance.get_last_error())
+
+
+class AddPluginFailure(RuntimeError):
+	"""
+	Raised if adding a plugin failed.
+	"""
+
+	def __init__(self, plugin):
+		super().__init__(f'Failed to add plugin "{plugin.plugin_def["label"]}"')
+		self.failed_plugin = plugin
 
 
 #  end simple_carla/__init__.py

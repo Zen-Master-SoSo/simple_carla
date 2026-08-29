@@ -104,7 +104,7 @@ class CarlaQt(_SimpleCarla, QObject):
 	sig_application_error = pyqtSignal(str, str, str, int)
 
 
-	def __init__(self, client_name):
+	def __init__(self, client_name = 'carla-qt'):
 		QObject.__init__(self)
 		_SimpleCarla.__init__(self, client_name)
 
