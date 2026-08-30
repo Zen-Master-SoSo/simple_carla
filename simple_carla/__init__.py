@@ -3324,7 +3324,7 @@ class Plugin(PatchbayClient):
 		self.set_balance_left(value)
 
 	def set_balance_left(self, value):
-		if not isinstance(value, float) or -1.0 <= value <= 1.0:
+		if not isinstance(value, float) or value < -1.0 or value > 1.0:
 			raise ValueError()
 		self._balance_left = value
 		Carla.instance.set_balance_left(self.plugin_id, value)
@@ -3346,7 +3346,7 @@ class Plugin(PatchbayClient):
 		self.set_balance_right(value)
 
 	def set_balance_right(self, value):
-		if not isinstance(value, float) or -1.0 <= value <= 1.0:
+		if not isinstance(value, float) or value < -1.0 or value > 1.0:
 			raise ValueError()
 		self._balance_right = value
 		Carla.instance.set_balance_right(self.plugin_id, value)
@@ -3378,7 +3378,7 @@ class Plugin(PatchbayClient):
 		self.set_panning(value)
 
 	def set_panning(self, value):
-		if not isinstance(value, float) or -1.0 <= value <= 1.0:
+		if not isinstance(value, float) or value < -1.0 or value > 1.0:
 			raise ValueError()
 		self._panning = value
 		Carla.instance.set_panning(self.plugin_id, value)
