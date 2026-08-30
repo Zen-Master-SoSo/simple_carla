@@ -23,10 +23,8 @@ plugin_def usable by simple_carla.Plugin to STDOUT.
 """
 import argparse, logging
 from repr_soso import Repr
-from PyQt5.QtWidgets import QApplication
-from simple_carla import CarlaPluginDialog
-
-ESSENTIALS = ['name', 'build', 'type', 'filename', 'label', 'uniqueId']
+from PyQt5.QtWidgets import QApplication, QDialog
+from simple_carla import CarlaPluginDialog, PLUGIN_ESSENTIALS
 
 
 def main():
@@ -42,13 +40,14 @@ def main():
 		format = "[%(filename)24s:%(lineno)-4d] %(levelname)-8s %(message)s"
 	)
 	_ = QApplication([])
-	plugin_dialog = CarlaPluginDialog(None)
-	plugin_def = plugin_dialog.exec()
+	dummy_dialog = QDialog()
+	plugin_dialog = CarlaPluginDialog(dummy_dialog)
+	plugin_def = plugin_dialog.exec_dialog()
 	if plugin_def is not None:
 		if options.full:
 			Repr(plugin_def).print()
 		else:
-			Repr({ k:plugin_def[k] for k in ESSENTIALS }).print()
+			Repr({ k:plugin_def[k] for k in PLUGIN_ESSENTIALS }).print()
 	# Do not call app.exec() here - it will cause the program to hang (MainWindow not shown).
 
 

@@ -248,6 +248,7 @@ except ModuleNotFoundError:
 
 __version__ = "2.11.1"
 
+PLUGIN_ESSENTIALS = ['name', 'build', 'type', 'filename', 'label', 'uniqueId']
 
 # -------------------------------------------------------------------
 # Decorator which forces a function call to wait for engine idle
@@ -2944,7 +2945,9 @@ class Plugin(PatchbayClient):
 		return {
 			"plugin_def"	: self.plugin_def,
 			"vars"			: encode_properties(self, self._save_state_keys),
-			"parameters"	: { key:param.value for key, param in self.parameters.items() if param.is_used }
+			"parameters"	: { key:param.value
+								for key, param in self.parameters.items()
+								if param.is_used }
 		}
 
 	def restore_saved_state(self):
@@ -3198,7 +3201,6 @@ class Plugin(PatchbayClient):
 		Called when receiving ENGINE_CALLBACK_UPDATE from carla.
 		This occurs when loading a state file.
 		"""
-		logging.debug('%s update', self)
 
 	def reload_info(self):
 		logging.debug('%s reload info', self)
@@ -3322,7 +3324,7 @@ class Plugin(PatchbayClient):
 		self.set_balance_left(value)
 
 	def set_balance_left(self, value):
-		if not isinstance(value, float) or value < -1.0 or value > 1.0:
+		if not isinstance(value, float) or -1.0 <= value <= 1.0:
 			raise ValueError()
 		self._balance_left = value
 		Carla.instance.set_balance_left(self.plugin_id, value)
@@ -3344,7 +3346,7 @@ class Plugin(PatchbayClient):
 		self.set_balance_right(value)
 
 	def set_balance_right(self, value):
-		if not isinstance(value, float) or value < -1.0 or value > 1.0:
+		if not isinstance(value, float) or -1.0 <= value <= 1.0:
 			raise ValueError()
 		self._balance_right = value
 		Carla.instance.set_balance_right(self.plugin_id, value)
@@ -3376,7 +3378,7 @@ class Plugin(PatchbayClient):
 		self.set_panning(value)
 
 	def set_panning(self, value):
-		if not isinstance(value, float) or value < -1.0 or value > 1.0:
+		if not isinstance(value, float) or -1.0 <= value <= 1.0:
 			raise ValueError()
 		self._panning = value
 		Carla.instance.set_panning(self.plugin_id, value)
