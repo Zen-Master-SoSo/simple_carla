@@ -246,7 +246,7 @@ except ModuleNotFoundError:
 # pylint: enable = wrong-import-position
 
 
-__version__ = "3.0.0"
+__version__ = "3.0.1"
 
 PLUGIN_ESSENTIALS = ['name', 'build', 'type', 'filename', 'label', 'uniqueId']
 
