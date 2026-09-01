@@ -6,11 +6,16 @@ license = {file = "LICENSE"}
 classifiers = ["License :: OSI Approved :: GNU General Public License v3 or later (GPLv3+)"]
 dynamic = ["version", "description"]
 dependencies = [
-	"log_soso >= 1.0.3",
+	"log_soso >= 1.0.4",
 	"numpy",
 	"PyQt5",
-	"repr_soso >= 1.0.0",
-	"soso_qt_extras >= 1.7.0",
+	"repr_soso >= 1.0.2",
+	"soso_qt_extras >= 1.14.3",
+]
+
+[external]
+dependencies = [
+  "pkg:generic/carla"
 ]
 
 [project.urls]
