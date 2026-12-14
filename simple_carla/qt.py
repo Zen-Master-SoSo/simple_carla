@@ -20,61 +20,72 @@
 """
 Qt -enabled classes which utilize signals rather than callbacks.
 """
-import logging, os, sys
-from PyQt5.QtCore import	QObject, pyqtSignal
-from carla_backend import (charPtrToString,
+import logging
+import os
+import sys
 
+from carla_backend import (
+	ENGINE_CALLBACK_BUFFER_SIZE_CHANGED,
+	ENGINE_CALLBACK_CANCELABLE_ACTION,
 	# Callback action codes:
 	ENGINE_CALLBACK_DEBUG,
+	ENGINE_CALLBACK_ENGINE_STARTED,
+	ENGINE_CALLBACK_ENGINE_STOPPED,
+	ENGINE_CALLBACK_ERROR,
+	ENGINE_CALLBACK_IDLE,
+	ENGINE_CALLBACK_INFO,
+	ENGINE_CALLBACK_INLINE_DISPLAY_REDRAW,
+	ENGINE_CALLBACK_MIDI_PROGRAM_CHANGED,
+	ENGINE_CALLBACK_NOTE_OFF,
+	ENGINE_CALLBACK_NOTE_ON,
+	ENGINE_CALLBACK_NSM,
+	ENGINE_CALLBACK_OPTION_CHANGED,
+	ENGINE_CALLBACK_PARAMETER_DEFAULT_CHANGED,
+	ENGINE_CALLBACK_PARAMETER_MAPPED_CONTROL_INDEX_CHANGED,
+	ENGINE_CALLBACK_PARAMETER_MAPPED_RANGE_CHANGED,
+	ENGINE_CALLBACK_PARAMETER_MIDI_CHANNEL_CHANGED,
+	ENGINE_CALLBACK_PARAMETER_VALUE_CHANGED,
+	ENGINE_CALLBACK_PATCHBAY_CLIENT_ADDED,
+	ENGINE_CALLBACK_PATCHBAY_CLIENT_DATA_CHANGED,
+	ENGINE_CALLBACK_PATCHBAY_CLIENT_POSITION_CHANGED,
+	ENGINE_CALLBACK_PATCHBAY_CLIENT_REMOVED,
+	ENGINE_CALLBACK_PATCHBAY_CLIENT_RENAMED,
+	ENGINE_CALLBACK_PATCHBAY_CONNECTION_ADDED,
+	ENGINE_CALLBACK_PATCHBAY_CONNECTION_REMOVED,
+	ENGINE_CALLBACK_PATCHBAY_PORT_ADDED,
+	ENGINE_CALLBACK_PATCHBAY_PORT_CHANGED,
+	ENGINE_CALLBACK_PATCHBAY_PORT_GROUP_ADDED,
+	ENGINE_CALLBACK_PATCHBAY_PORT_GROUP_CHANGED,
+	ENGINE_CALLBACK_PATCHBAY_PORT_GROUP_REMOVED,
+	ENGINE_CALLBACK_PATCHBAY_PORT_REMOVED,
 	ENGINE_CALLBACK_PLUGIN_ADDED,
 	ENGINE_CALLBACK_PLUGIN_REMOVED,
 	ENGINE_CALLBACK_PLUGIN_RENAMED,
 	ENGINE_CALLBACK_PLUGIN_UNAVAILABLE,
-	ENGINE_CALLBACK_PARAMETER_VALUE_CHANGED,
-	ENGINE_CALLBACK_PARAMETER_DEFAULT_CHANGED,
-	ENGINE_CALLBACK_PARAMETER_MAPPED_CONTROL_INDEX_CHANGED,
-	ENGINE_CALLBACK_PARAMETER_MIDI_CHANNEL_CHANGED,
-	ENGINE_CALLBACK_OPTION_CHANGED,
+	ENGINE_CALLBACK_PROCESS_MODE_CHANGED,
 	ENGINE_CALLBACK_PROGRAM_CHANGED,
-	ENGINE_CALLBACK_MIDI_PROGRAM_CHANGED,
-	ENGINE_CALLBACK_UI_STATE_CHANGED,
-	ENGINE_CALLBACK_NOTE_ON,
-	ENGINE_CALLBACK_NOTE_OFF,
-	ENGINE_CALLBACK_UPDATE,
+	ENGINE_CALLBACK_PROJECT_LOAD_FINISHED,
+	ENGINE_CALLBACK_QUIT,
+	ENGINE_CALLBACK_RELOAD_ALL,
 	ENGINE_CALLBACK_RELOAD_INFO,
 	ENGINE_CALLBACK_RELOAD_PARAMETERS,
 	ENGINE_CALLBACK_RELOAD_PROGRAMS,
-	ENGINE_CALLBACK_RELOAD_ALL,
-	ENGINE_CALLBACK_PATCHBAY_CLIENT_ADDED,
-	ENGINE_CALLBACK_PATCHBAY_CLIENT_REMOVED,
-	ENGINE_CALLBACK_PATCHBAY_CLIENT_RENAMED,
-	ENGINE_CALLBACK_PATCHBAY_CLIENT_DATA_CHANGED,
-	ENGINE_CALLBACK_PATCHBAY_PORT_ADDED,
-	ENGINE_CALLBACK_PATCHBAY_PORT_REMOVED,
-	ENGINE_CALLBACK_PATCHBAY_PORT_CHANGED,
-	ENGINE_CALLBACK_PATCHBAY_CONNECTION_ADDED,
-	ENGINE_CALLBACK_PATCHBAY_CONNECTION_REMOVED,
-	ENGINE_CALLBACK_ENGINE_STARTED,
-	ENGINE_CALLBACK_ENGINE_STOPPED,
-	ENGINE_CALLBACK_PROCESS_MODE_CHANGED,
-	ENGINE_CALLBACK_TRANSPORT_MODE_CHANGED,
-	ENGINE_CALLBACK_BUFFER_SIZE_CHANGED,
 	ENGINE_CALLBACK_SAMPLE_RATE_CHANGED,
-	ENGINE_CALLBACK_CANCELABLE_ACTION,
-	ENGINE_CALLBACK_PROJECT_LOAD_FINISHED,
-	ENGINE_CALLBACK_NSM,
-	ENGINE_CALLBACK_IDLE,
-	ENGINE_CALLBACK_INFO,
-	ENGINE_CALLBACK_ERROR,
-	ENGINE_CALLBACK_QUIT,
-	ENGINE_CALLBACK_INLINE_DISPLAY_REDRAW,
-	ENGINE_CALLBACK_PATCHBAY_PORT_GROUP_ADDED,
-	ENGINE_CALLBACK_PATCHBAY_PORT_GROUP_REMOVED,
-	ENGINE_CALLBACK_PATCHBAY_PORT_GROUP_CHANGED,
-	ENGINE_CALLBACK_PARAMETER_MAPPED_RANGE_CHANGED,
-	ENGINE_CALLBACK_PATCHBAY_CLIENT_POSITION_CHANGED )
-from simple_carla import (_SimpleCarla, Plugin, Parameter, PatchbayClient,
-	PatchbayPort, PatchbayConnection)
+	ENGINE_CALLBACK_TRANSPORT_MODE_CHANGED,
+	ENGINE_CALLBACK_UI_STATE_CHANGED,
+	ENGINE_CALLBACK_UPDATE,
+	charPtrToString,
+)
+from PyQt5.QtCore import QObject, pyqtSignal
+
+from simple_carla import (
+	Parameter,
+	PatchbayClient,
+	PatchbayConnection,
+	PatchbayPort,
+	Plugin,
+	_SimpleCarla,
+)
 
 
 class CarlaQt(_SimpleCarla, QObject):
@@ -112,10 +123,8 @@ class CarlaQt(_SimpleCarla, QObject):
 	# Engine callback
 	# -----------------------------
 
-	# pylint: disable = duplicate-code, too-many-return-statements
-
-
-	def engine_callback(self, _, action, plugin_id, value_1, value_2, value_3, float_val, string_val):
+	def engine_callback(self, _, action, plugin_id,
+		value_1, value_2, value_3, float_val, string_val):
 
 		string_val = charPtrToString(string_val)
 
@@ -203,7 +212,7 @@ class CarlaQt(_SimpleCarla, QObject):
 
 			if action == ENGINE_CALLBACK_PATCHBAY_CLIENT_POSITION_CHANGED:
 				return self.cb_patchbay_client_position_changed(
-					plugin_id, value_1, value_2, value_3, int(round(float_val)))
+					plugin_id, value_1, value_2, value_3, round(float_val))
 
 			if action == ENGINE_CALLBACK_PATCHBAY_PORT_ADDED:
 				return self.cb_patchbay_port_added(plugin_id, value_1, value_2, value_3, string_val)
@@ -212,7 +221,8 @@ class CarlaQt(_SimpleCarla, QObject):
 				return self.cb_patchbay_port_removed(plugin_id, value_1)
 
 			if action == ENGINE_CALLBACK_PATCHBAY_PORT_CHANGED:
-				return self.cb_patchbay_port_changed(plugin_id, value_1, value_2, value_3, string_val)
+				return self.cb_patchbay_port_changed(plugin_id,
+					value_1, value_2, value_3, string_val)
 
 			if action == ENGINE_CALLBACK_PATCHBAY_PORT_GROUP_ADDED:
 				return self.cb_patchbay_port_group_added(plugin_id, value_1, value_2, string_val)
@@ -235,7 +245,8 @@ class CarlaQt(_SimpleCarla, QObject):
 			if action == ENGINE_CALLBACK_ENGINE_STARTED:
 				self.processMode = value_1
 				self.transportMode = value_2
-				return self.sig_engine_started.emit(plugin_id, value_1, value_2, value_3, float_val, string_val)
+				return self.sig_engine_started.emit(plugin_id,
+					value_1, value_2, value_3, float_val, string_val)
 
 			if action == ENGINE_CALLBACK_ENGINE_STOPPED:
 				return self.sig_engine_stopped.emit()
@@ -279,14 +290,12 @@ class CarlaQt(_SimpleCarla, QObject):
 			logging.warning('Unhandled action %d', action)
 
 		except Exception as e:
-			logging.exception(e)
+			logging.error(e)
 			exc_type, _, exc_tb = sys.exc_info()
 			fname = os.path.split(exc_tb.tb_frame.f_code.co_filename)[1]
 			self.sig_application_error.emit(exc_type.__name__, str(e), fname, exc_tb.tb_lineno)
 
 		return None
-
-	# pylint: enable = duplicate-code, too-many-return-statements
 
 	# -----------------------------
 	# Helper functions for callbacks
@@ -356,8 +365,6 @@ class AbstractQtPlugin(Plugin):
 	layout.addWidget(plugin)
 	"""
 
-	# pylint: disable = no-member
-
 	def ready(self):
 		"""
 		Called after post_embed_init() and all ports ready.
@@ -417,8 +424,6 @@ class AbstractQtPlugin(Plugin):
 		"""
 		self.sig_parameter_changed.emit(self, parameter, value)
 
-	# pylint: enable = no-member
-
 
 class QtPlugin(AbstractQtPlugin, QObject):
 	"""
@@ -447,7 +452,6 @@ class QtPlugin(AbstractQtPlugin, QObject):
 
 
 	def __init__(self, plugin_def = None, *, saved_state = None):
-		# pylint: disable-next = non-parent-init-called
 		QObject.__init__(self)
 		Plugin.__init__(self, plugin_def, saved_state = saved_state)
 

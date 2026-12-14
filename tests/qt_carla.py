@@ -3,11 +3,12 @@
 #  Copyright 2024 Leon Dionne <ldionne@dridesign.sh.cn>
 #
 import logging
-from qt_extras import DevilBox
-from PyQt5.QtCore import Qt, QCoreApplication, QObject, pyqtSignal, pyqtSlot, QTimer
-from simple_carla import Plugin, PatchbayPort, EngineInitFailure
-from simple_carla.qt import CarlaQt, QtPlugin
+from typing import ClassVar
 
+from PyQt5.QtCore import QCoreApplication, Qt, QTimer, pyqtSlot
+
+from simple_carla import EngineInitFailure, PatchbayPort, Plugin
+from simple_carla.qt import CarlaQt, QtPlugin
 
 APPLICATION_NAME = 'qt_carla'
 
@@ -55,7 +56,7 @@ class TestApp(QCoreApplication):
 
 class EBUMeter(QtPlugin):
 
-	plugin_def = {
+	plugin_def: ClassVar[dict] = {
 		'name': 'EBU Meter (Mono)',
 		'build': 2,
 		'type': 4,

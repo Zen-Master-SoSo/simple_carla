@@ -4,7 +4,9 @@
 #
 import logging
 from time import sleep
-from simple_carla import Carla, Plugin, EngineInitFailure
+from typing import ClassVar
+
+from simple_carla import Carla, EngineInitFailure, Plugin
 
 
 class TestApp:
@@ -55,7 +57,7 @@ class TestApp:
 
 class EBUMeter(Plugin):
 
-	plugin_def = {
+	plugin_def: ClassVar[dict] = {
 		'name': 'EBU Meter (Mono)',
 		'build': 2,
 		'type': 4,

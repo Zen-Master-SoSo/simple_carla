@@ -41,3 +41,16 @@ push = false
 "simple_carla/__init__.py" = [
     '^__version__ = "{version}"$',
 ]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+ignore = ["LOG015", "BLE001"]
+extend-select = ["E501"]
+
+[tool.ruff.format]
+quote-style = "single"
+indent-style = "tab"
+skip-magic-trailing-comma = true
+

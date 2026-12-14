@@ -22,14 +22,14 @@ Provides a means to use Carla's plugin dialog to compile a plugin's
 "plugin_def"; a dict containing the values essential for identifying and
 loading the plugin.
 """
-import sys, os
-from simple_carla import carla_binaries_path
+import os
+
 from carla_frontend import CarlaFrontendLib
-from carla_shared import DLL_EXTENSION
-from resources_rc import qCleanupResources
+
+from simple_carla import carla_binaries_path
 
 
-class CarlaPluginDialog():
+class CarlaPluginDialog:
 	"""
 	Wrapper for Carla's native plugin selection dialog.
 	This is a singleton class. You may call the constructor repatedly, and it will

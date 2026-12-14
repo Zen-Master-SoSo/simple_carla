@@ -21,14 +21,29 @@
 Allows the user to select a plugin using Carla's plugin dialog and display a
 bunch of info about the plugin in a human -readable format.
 """
-import sys, argparse, logging
-from PyQt5.QtCore import Qt, pyqtSlot, QTimer
+import argparse
+import logging
+import sys
+
+from PyQt5.QtCore import Qt, pyqtSlot
 from PyQt5.QtGui import QKeySequence
-from PyQt5.QtWidgets import (QApplication, QDialog, QShortcut, QTabWidget, QComboBox, QFrame,
-	QStackedWidget, QTableWidget, QHeaderView, QTableWidgetItem, QPushButton, QVBoxLayout, QSizePolicy)
+from PyQt5.QtWidgets import (
+	QApplication,
+	QComboBox,
+	QDialog,
+	QFrame,
+	QPushButton,
+	QShortcut,
+	QStackedWidget,
+	QTableWidget,
+	QTableWidgetItem,
+	QTabWidget,
+	QVBoxLayout,
+)
 from qt_extras import DevilBox
+
 from simple_carla import CarlaPluginDialog, EngineInitFailure
-from simple_carla.qt import CarlaQt, QtPlugin, Plugin
+from simple_carla.qt import CarlaQt, Plugin, QtPlugin
 
 
 class PluginInfoDialog(QDialog):

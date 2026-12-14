@@ -21,10 +21,13 @@
 Allows the user to select a plugin using Carla's plugin dialog and writes it's
 plugin_def usable by simple_carla.Plugin to STDOUT.
 """
-import argparse, logging
-from repr_soso import Repr
+import argparse
+import logging
+
 from PyQt5.QtWidgets import QApplication, QDialog
-from simple_carla import CarlaPluginDialog, PLUGIN_ESSENTIALS
+from repr_soso import Repr
+
+from simple_carla import PLUGIN_ESSENTIALS, CarlaPluginDialog
 
 
 def main():

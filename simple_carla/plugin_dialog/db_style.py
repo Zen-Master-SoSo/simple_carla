@@ -23,9 +23,11 @@ Provides a means to use Carla's plugin dialog to compile a plugin's
 loading the plugin.
 """
 import logging
+
 from carla_database import PluginDatabaseW
-from carla_utils import CarlaUtils
 from carla_shared import gCarla
+from carla_utils import CarlaUtils
+
 from simple_carla import carla_binaries_path
 
 
