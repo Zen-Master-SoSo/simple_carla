@@ -244,7 +244,7 @@ __all__ = [
 	'Plugin',
 	'SystemPatchbayClient',
 ]
-__version__ = "3.0.1"
+__version__ = "3.0.2"
 
 PLUGIN_ESSENTIALS = ['name', 'build', 'type', 'filename', 'label', 'uniqueId']
 
